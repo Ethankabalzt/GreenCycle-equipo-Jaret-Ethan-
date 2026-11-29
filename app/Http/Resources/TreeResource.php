@@ -14,6 +14,8 @@ class TreeResource extends JsonResource
             'level' => $this->level,
             'health' => $this->health,
             'progress' => $this->progress,
+            'required_cares' => $this->required_cares,
+            'progress_percent' => $this->progress_percent,
             'status' => $this->status,
             'seed_type_id' => $this->seed_type_id,
             'seed_type' => new SeedTypeResource($this->whenLoaded('seedType')),

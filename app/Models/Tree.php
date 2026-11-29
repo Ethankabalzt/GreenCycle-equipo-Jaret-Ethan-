@@ -3,6 +3,7 @@
 namespace App\Models;
 
 use Database\Factories\TreeFactory;
+use Illuminate\Database\Eloquent\Casts\Attribute;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
@@ -57,6 +58,31 @@ class Tree extends Model
     public function cares(): HasMany
     {
         return $this->hasMany(Care::class);
+    }
+
+    /**
+     * Cuidados necesarios para subir de nivel. La fuente de verdad es
+     * seed_types.cares_by_level; se sanea a 1 para evitar divisiones por cero.
+     */
+    protected function requiredCares(): Attribute
+    {
+        return Attribute::get(fn (): int => max(1, (int) ($this->seedType?->cares_by_level ?? 0)));
+    }
+
+    /**
+     * Porcentaje de la barra de progreso dentro del nivel actual.
+     */
+    protected function progressPercent(): Attribute
+    {
+        return Attribute::get(function (): int {
+            if ($this->status === self::MATURE || $this->status === self::HARVESTED || $this->level >= self::MAX_LEVEL) {
+                return 100;
+            }
+
+            $progress = max(0, (int) $this->progress);
+
+            return min(100, (int) round($progress / $this->required_cares * 100));
+        });
     }
 
     public function activeEffects(): HasMany
