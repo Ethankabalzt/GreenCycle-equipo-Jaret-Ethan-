@@ -889,11 +889,44 @@
             return '<span class="badge ' + clase + '">' + tituloEstado(status) + '</span>';
         }
 
-        function barraHtml(label, valor, clase) {
+        // Los cuidados requeridos vienen del API (seed_types.cares_by_level).
+        // Si una respuesta antigua no trae el campo, se usa 1 para no dividir por cero.
+        function requiredCares(a) {
+            const total = Number(a && a.required_cares);
+            return Number.isFinite(total) && total > 0 ? Math.floor(total) : 1;
+        }
+
+        function esTerminal(a) {
+            return a && (a.status === 'MATURE' || a.status === 'HARVESTED');
+        }
+
+        function progressPercent(a) {
+            if (esTerminal(a)) return 100;
+
+            const declarado = Number(a && a.progress_percent);
+            if (Number.isFinite(declarado)) {
+                return Math.max(0, Math.min(100, Math.round(declarado)));
+            }
+
+            const progreso = Number(a && a.progress);
+            if (!Number.isFinite(progreso)) return 0;
+
+            return Math.max(0, Math.min(100, Math.round(Math.max(0, progreso) / requiredCares(a) * 100)));
+        }
+
+        function progressText(a) {
+            if (esTerminal(a)) return 'Completado';
+
+            const progreso = Number(a && a.progress);
+            const avance = Number.isFinite(progreso) ? Math.max(0, Math.floor(progreso)) : 0;
+            return avance + '/' + requiredCares(a);
+        }
+
+        function barraHtml(label, valor, clase, texto) {
             const v = Math.max(0, Math.min(100, Number(valor) || 0));
             return (
                 '<div class="bar"><div class="bar-fill ' + clase + '" style="width:' + v + '%"></div></div>' +
-                '<div class="bar-label"><span>' + label + '</span><span>' + v + ' / 100</span></div>'
+                '<div class="bar-label"><span>' + label + '</span><span>' + (texto || v + ' / 100') + '</span></div>'
             );
         }
 
@@ -1109,6 +1142,9 @@
         }
 
         function cardHtml(a) {
+            const porcentaje = progressPercent(a);
+            const textoProgreso = progressText(a);
+
             return (
                 '<article class="tree-card" data-tree-id="' + a.id + '" tabindex="0" role="button" aria-label="Ver detalle del árbol ' + a.id + '">' +
                     '<div class="tree-card-head">' +
@@ -1118,13 +1154,25 @@
                     '<div class="tree-stats">' +
                         '<div class="stat"><span>Nivel</span><b>' + (a.level ?? '—') + '</b></div>' +
                         '<div class="stat"><span>Salud</span><b>' + (a.health ?? '—') + '</b></div>' +
-                        '<div class="stat"><span>Progreso</span><b>' + (a.progress ?? '—') + '%</b></div>' +
+                        '<div class="stat"><span>Progreso</span><b>' + textoProgreso + '</b></div>' +
                     '</div>' +
                     barraHtml('Salud', a.health, 'health') +
-                    barraHtml('Progreso', a.progress, 'progress') +
+                    barraHtml('Progreso', porcentaje, 'progress', porcentaje + '% (' + textoProgreso + ')') +
                     accionesArbolHtml(a) +
                 '</article>'
             );
+        }
+
+        // La respuesta de cuidado trae el árbol actualizado; se refleja de inmediato
+        // y después se sincroniza el listado completo con el API.
+        function actualizarArbolEnEstado(tree) {
+            if (!tree || tree.id == null) return;
+
+            const indice = state.trees.findIndex((t) => String(t.id) === String(tree.id));
+            if (indice === -1) return;
+
+            state.trees[indice] = Object.assign({}, state.trees[indice], tree);
+            $('#trees-grid').innerHTML = state.trees.map(cardHtml).join('');
         }
 
         function entrarDashboard() {
@@ -1254,6 +1302,7 @@
                     ? ' El árbol está maduro y listo para cosechar.'
                     : '';
                 mostrarBanner(objetivo.el, 'Cuidado aplicado con éxito.' + extra, 'success');
+                actualizarArbolEnEstado(tree);
                 await cargarArboles();
                 if (objetivo.recargarDetalle) await abrirDetalle(id);
             } else {
@@ -1465,6 +1514,9 @@
         }
 
         function detalleHtml(a) {
+            const porcentaje = progressPercent(a);
+            const textoProgreso = progressText(a);
+
             return (
                 '<div class="detail-head">' +
                     '<strong>' + nombreArbol(a) + '</strong>' +
@@ -1472,9 +1524,10 @@
                 '</div>' +
                 '<div class="detail-row"><span class="k">Nivel</span><span class="v">' + (a.level ?? '—') + '</span></div>' +
                 '<div class="detail-row"><span class="k">Salud</span><span class="v">' + (a.health ?? '—') + '</span></div>' +
-                '<div class="detail-row"><span class="k">Progreso</span><span class="v">' + (a.progress ?? '—') + '%</span></div>' +
+                '<div class="detail-row"><span class="k">Progreso</span><span class="v">' + textoProgreso + ' · ' + porcentaje + '%</span></div>' +
+                '<div class="detail-row"><span class="k">Cuidados por nivel</span><span class="v">' + requiredCares(a) + '</span></div>' +
                 barraHtml('Salud', a.health, 'health') +
-                barraHtml('Progreso', a.progress, 'progress') +
+                barraHtml('Progreso', porcentaje, 'progress', porcentaje + '% (' + textoProgreso + ')') +
                 '<div class="detail-row"><span class="k">Estado</span><span class="v">' + tituloEstado(a.status) + '</span></div>' +
                 '<div class="detail-row"><span class="k">Tipo de semilla</span><span class="v">' + (a.seed_type ? a.seed_type.name : '—') + '</span></div>' +
                 '<div class="detail-row"><span class="k">Recompensa de cosecha</span><span class="v">' + (a.seed_type && a.seed_type.harvest_coins != null ? a.seed_type.harvest_coins + ' monedas' : '—') + '</span></div>' +
