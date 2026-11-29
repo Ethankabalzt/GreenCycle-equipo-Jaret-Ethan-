@@ -149,11 +149,27 @@ Todas las rutas usan el prefijo `/api`. Las rutas protegidas requieren
     "level": 1,
     "health": 100,
     "progress": 0,
+    "required_cares": 5,
+    "progress_percent": 0,
     "status": "ACTIVE",
     "next_care_at": "2026-11-15T18:00:00Z"
   }
 }
 ```
+
+Los recursos de árbol (`GET /api/trees`, `GET /api/trees/{tree}`, la respuesta de
+cuidado y el uso de ítems) incluyen estos campos además de los ya existentes:
+
+| Campo | Significado |
+|---|---|
+| `progress` | Cuidados acumulados dentro del nivel actual; vuelve a 0 al subir de nivel. |
+| `required_cares` | Cuidados necesarios para subir de nivel, leído de `seed_types.cares_by_level` (5 Roble, 4 Pino, 7 Cerezo en el seed). Nunca es menor que 1. |
+| `progress_percent` | `min(100, round(progress / required_cares * 100))`. Es `100` en árboles `MATURE` o `HARVESTED`. |
+
+El frontend usa `progress_percent` para el ancho de la barra y muestra
+`progress / required_cares` como texto (por ejemplo, `3/5`). La barra llega al
+100% justo antes del ascenso de nivel y vuelve al 0% cuando `progress` se
+reinicia.
 
 ### Ejemplo: cosecha
 
@@ -183,8 +199,8 @@ Códigos relevantes:
 - Un árbol en estado `DEAD`, `MATURE` o `HARVESTED` no recibe cuidados.
 - Si `next_care_at` está en el futuro, el cuidado se rechaza sin modificar datos.
 - Un cuidado válido suma progreso y recupera salud sin superar 100.
-- Al completar los cuidados del nivel, el nivel sube y el progreso vuelve a 0.
-- Al llegar al nivel 10, el árbol pasa a `MATURE`.
+- Al completar los cuidados del nivel (`seed_types.cares_by_level`), el nivel sube y el progreso vuelve a 0.
+- Al llegar al nivel 10, el árbol pasa a `MATURE` y su barra de progreso se muestra completa.
 
 ### Economía y cosecha
 
